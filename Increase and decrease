@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Increase or Decrease: Base Explorer</title>
+<style>
+  body{font-family:Segoe UI,Arial,sans-serif;background:#f4f6f8;margin:0;padding:24px;color:#222;}
+  .wrap{max-width:900px;margin:0 auto;background:#fff;border-radius:12px;padding:24px 32px;box-shadow:0 2px 10px rgba(0,0,0,0.08);}
+  h1{font-size:22px;margin-top:0;}
+  .controls{display:flex;gap:24px;flex-wrap:wrap;align-items:center;margin:18px 0;}
+  .controls label{font-weight:600;font-size:14px;}
+  input[type=number]{width:100px;padding:6px 8px;font-size:15px;border:1px solid #ccc;border-radius:6px;}
+  input[type=range]{width:360px;}
+  .stat-row{display:flex;gap:16px;flex-wrap:wrap;margin:18px 0;}
+  .stat{flex:1;min-width:160px;background:#f0f4ff;border-radius:10px;padding:14px 16px;text-align:center;}
+  .stat.increase{background:#e6f7ec;}
+  .stat.decrease{background:#fdeceb;}
+  .stat .label{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#666;margin-bottom:6px;}
+  .stat .value{font-size:26px;font-weight:700;}
+  #dirTag{font-weight:700;padding:2px 10px;border-radius:20px;font-size:13px;}
+  .inc{color:#0a7d3c;background:#d7f3e3;}
+  .dec{color:#b3261e;background:#fbdcda;}
+  canvas{width:100%;max-width:820px;height:340px;display:block;margin-top:10px;background:#fff;border:1px solid #e3e3e3;border-radius:8px;}
+  .formula{background:#fafafa;border-left:4px solid #6c8cff;padding:10px 14px;margin:14px 0;font-size:15px;border-radius:0 6px 6px 0;}
+</style></head>
+<body>
+<div class="wrap">
+  <h1>Increase or Decrease: Watch the Base Change</h1>
+  <p>The <b>New Value (P)</b> stays fixed. Drag the slider to change the <b>rate (R)</b> — positive R is an increase, negative R is a decrease — and watch how the <b>original Base value</b> must shift to still produce the same New Value.</p>
+
+  <div class="formula">Base = New Value &divide; (1 + R/100) &nbsp; | &nbsp; <span id="eqLive"></span></div>
+
+  <div class="controls">
+    <label>New Value (P), fixed:
+      <input type="number" id="pInput" value="500" min="1" step="1">
+    </label>
+    <label style="flex:1;min-width:280px;">
+      Rate R: <span id="rLabel">10</span>% <span id="dirTag" class="inc">Increase</span><br>
+      <input type="range" id="rSlider" min="-50" max="50" step="1" value="10">
+    </label>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat"><div class="label">New Value (P) — constant</div><div class="value" id="pOut">500</div></div>
+    <div class="stat" id="rateStat"><div class="label">Rate of Change (R)</div><div class="value" id="rOut">+10%</div></div>
+    <div class="stat" id="baseStat"><div class="label">Base (original value)</div><div class="value" id="baseOut">454.55</div></div>
+  </div>
+
+  <canvas id="chart" width="820" height="340"></canvas>
+</div>
+
+<script>
+const pInput = document.getElementById('pInput');
+const rSlider = document.getElementById('rSlider');
+const rLabel = document.getElementById('rLabel');
+const dirTag = document.getElementById('dirTag');
+const pOut = document.getElementById('pOut');
+const rOut = document.getElementById('rOut');
+const baseOut = document.getElementById('baseOut');
+const baseStat = document.getElementById('baseStat');
+const rateStat = document.getElementById('rateStat');
+const eqLive = document.getElementById('eqLive');
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+
+function compute(){
+  const P = parseFloat(pInput.value) || 0;
+  const R = parseFloat(rSlider.value);
+  const base = P / (1 + R/100);
+  return {P, R, base};
+}
+
+function draw(){
+  const {P, R, base} = compute();
+  const isInc = R >= 0;
+
+  rLabel.textContent = R;
+  dirTag.textContent = isInc ? 'Increase' : 'Decrease';
+  dirTag.className = isInc ? 'inc' : 'dec';
+  pOut.textContent = P.toLocaleString(undefined,{maximumFractionDigits:2});
+  rOut.textContent = (isInc? '+':'') + R + '%';
+  baseOut.textContent = base.toLocaleString(undefined,{maximumFractionDigits:2});
+  baseStat.className = 'stat ' + (isInc ? 'increase':'decrease');
+  rateStat.className = 'stat ' + (isInc ? 'increase':'decrease');
+  eqLive.textContent = base.toFixed(2)+' = '+P+' ÷ (1 + '+R+'/100)';
+
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+  const marginL=70, marginR=20, marginT=20, marginB=40;
+  const plotW = w-marginL-marginR, plotH = h-marginT-marginB;
+
+  const Rmin=-50, Rmax=50;
+  const baseAtMin = P/(1+Rmin/100);
+  const baseAtMax = P/(1+Rmax/100);
+  const yMax = Math.max(baseAtMin, P)*1.05;
+  const yMin = Math.min(baseAtMax, P)*0.6;
+
+  function xPix(rv){ return marginL + (rv-Rmin)/(Rmax-Rmin)*plotW; }
+  function yPix(bv){ return marginT + (1-(bv-yMin)/(yMax-yMin))*plotH; }
+
+  ctx.strokeStyle = '#ccc'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(marginL, marginT); ctx.lineTo(marginL, marginT+plotH); ctx.lineTo(marginL+plotW, marginT+plotH); ctx.stroke();
+
+  ctx.strokeStyle = '#eee';
+  ctx.beginPath(); ctx.moveTo(xPix(0), marginT); ctx.lineTo(xPix(0), marginT+plotH); ctx.stroke();
+
+  ctx.beginPath();
+  ctx.strokeStyle = '#6c8cff'; ctx.lineWidth=2.5;
+  for(let rv=Rmin; rv<=Rmax; rv+=1){
+    const bv = P/(1+rv/100);
+    const x=xPix(rv), y=yPix(bv);
+    if(rv===Rmin) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+
+  ctx.setLineDash([5,4]);
+  ctx.strokeStyle='#999';
+  ctx.beginPath(); ctx.moveTo(marginL, yPix(P)); ctx.lineTo(marginL+plotW, yPix(P)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#777'; ctx.font='12px sans-serif';
+  ctx.fillText('New Value P = '+P, marginL+6, yPix(P)-6);
+
+  const curX = xPix(R), curY = yPix(base);
+  ctx.beginPath();
+  ctx.fillStyle = isInc ? '#0a7d3c' : '#b3261e';
+  ctx.arc(curX, curY, 6, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle='#333'; ctx.font='12px sans-serif'; ctx.textAlign='center';
+  ctx.fillText('Rate R (%)', marginL+plotW/2, h-8);
+  ctx.save();
+  ctx.translate(16, marginT+plotH/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillText('Base value', 0, 0);
+  ctx.restore();
+  ctx.textAlign='left';
+  ctx.fillText(Rmin, marginL-4, marginT+plotH+16);
+  ctx.textAlign='right';
+  ctx.fillText(Rmax, marginL+plotW, marginT+plotH+16);
+}
+
+pInput.addEventListener('input', draw);
+rSlider.addEventListener('input', draw);
+draw();
+</script>
+</body></html>
